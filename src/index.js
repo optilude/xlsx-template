@@ -1752,8 +1752,9 @@ class Workbook {
             }
         });
     }
-    // Look for any merged cell, named table or named range definitions below
-    // `currentRow` and push down by `numRows` (used when rows are inserted).
+    // Look for any merged cell, named table, named range, hyperlink or
+    // conditionalFormatting definitions below `currentRow` and push down by
+    // `numRows` (used when rows are inserted).
     pushDown(workbook, sheet, tables, currentRow, numRows) {
         var self = this;
 
@@ -1789,6 +1790,23 @@ class Workbook {
                     mergeCells._children.push(newMergeCell);
                 }
             }
+        });
+
+        // Shift each endpoint below the insertion row, preserving range separators.
+        sheet.findall("conditionalFormatting").forEach(function (format) {
+            var sqref = format.attrib.sqref;
+            if (!sqref) {
+                return;
+            }
+
+            format.attrib.sqref = sqref.replace(/[^:\s]+/g, function (endpoint) {
+                var ref = self.splitRef(endpoint);
+                if (ref.row > currentRow) {
+                    ref.row += numRows;
+                    return self.joinRef(ref);
+                }
+                return endpoint;
+            });
         });
 
         // Update named tables below this row
@@ -1862,6 +1880,7 @@ class Workbook {
                 hyperlink.attrib.ref = self.joinRef(ref);
             }
         });
+
     }
 
     /**
