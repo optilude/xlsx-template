@@ -2149,4 +2149,147 @@ describe("CRUD operations", function() {
             });
         });
     });
+
+    describe("Conditional formatting ranges", function() {
+        var JSZip = require("@kant2002/jszip");
+
+        function createMinimalWorkbook(sheetXml: string, sharedStrings: string[]) {
+            var archive = new JSZip();
+            archive.file("[Content_Types].xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+                '<Default Extension="xml" ContentType="application/xml"/>' +
+                '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+                '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+                '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
+                '</Types>'
+            );
+            archive.file("_rels/.rels",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+                '</Relationships>'
+            );
+            archive.file("xl/workbook.xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+                '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>' +
+                '</workbook>'
+            );
+            archive.file("xl/_rels/workbook.xml.rels",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+                '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>' +
+                '</Relationships>'
+            );
+            archive.file("xl/sharedStrings.xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + sharedStrings.length + '" uniqueCount="' + sharedStrings.length + '">' +
+                sharedStrings.map(function (s) { return "<si><t>" + s + "</t></si>"; }).join("") +
+                '</sst>'
+            );
+            archive.file("xl/worksheets/sheet1.xml", sheetXml);
+            return archive.generate({ type: "nodebuffer" });
+        }
+
+        it("shifts conditionalFormatting sqref when table substitution inserts rows", function() {
+            var sheetXml =
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<dimension ref="A1:B12"/>' +
+                '<sheetData>' +
+                '<row r="1"><c r="A1"><v>1</v></c></row>' +
+                '<row r="5"><c r="A5" t="s"><v>0</v></c></row>' +
+                '<row r="10"><c r="B10"><v>5</v></c></row>' +
+                '<row r="12"><c r="A12"><v>0</v></c></row>' +
+                '</sheetData>' +
+                '<mergeCells count="1"><mergeCell ref="A12:B12"/></mergeCells>' +
+                '<conditionalFormatting sqref="A10:B10">' +
+                '<cfRule type="cellIs" operator="greaterThan" priority="1"><formula>0</formula></cfRule>' +
+                '</conditionalFormatting>' +
+                '</worksheet>';
+
+            var buf = createMinimalWorkbook(sheetXml, ["${table:items.name}"]);
+            var t = new XlsxTemplate(buf);
+            t.substitute(1, { items: [{ name: "alpha" }, { name: "beta" }, { name: "gamma" }] });
+
+            var sheet1 = etree.parse(t.archive.file("xl/worksheets/sheet1.xml").asText()).getroot();
+            expect(sheet1.find("mergeCells/mergeCell").attrib.ref).toEqual("A14:B14");
+            expect(sheet1.find("conditionalFormatting").attrib.sqref).toEqual("A12:B12");
+
+            // Single-row table inserts no rows, leaving sqref unchanged
+            var tSingle = new XlsxTemplate(buf);
+            tSingle.substitute(1, { items: [{ name: "alpha" }] });
+            var sheetSingle = etree.parse(tSingle.archive.file("xl/worksheets/sheet1.xml").asText()).getroot();
+            expect(sheetSingle.find("conditionalFormatting").attrib.sqref).toEqual("A10:B10");
+
+            // Empty table inserts no rows, leaving sqref unchanged
+            var tEmpty = new XlsxTemplate(buf);
+            tEmpty.substitute(1, { items: [] });
+            var sheetEmpty = etree.parse(tEmpty.archive.file("xl/worksheets/sheet1.xml").asText()).getroot();
+            expect(sheetEmpty.find("conditionalFormatting").attrib.sqref).toEqual("A10:B10");
+        });
+
+        it("handles multiple ranges, spanning, unaffected, absolute, whole-row/column, and empty sqref", function() {
+            var sheetXml =
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<dimension ref="A1:I12"/>' +
+                '<sheetData>' +
+                '<row r="1"><c r="A1"><v>1</v></c></row>' +
+                '<row r="5"><c r="A5" t="s"><v>0</v></c></row>' +
+                '<row r="10"><c r="B10"><v>5</v></c></row>' +
+                '</sheetData>' +
+                '<conditionalFormatting sqref="A1:B3 A1:B5 A4 A5 A4:B10 A5:B10 A10:B10 C10">' +
+                '<cfRule type="cellIs" operator="greaterThan" priority="1"><formula>0</formula></cfRule>' +
+                '</conditionalFormatting>' +
+                '<conditionalFormatting sqref="$D$10:$E$11 $F$4:$G$10 H:I 10:11 4:10">' +
+                '<cfRule type="cellIs" operator="greaterThan" priority="2"><formula>0</formula></cfRule>' +
+                '</conditionalFormatting>' +
+                '<conditionalFormatting sqref="   ">' +
+                '<cfRule type="cellIs" operator="greaterThan" priority="3"><formula>0</formula></cfRule>' +
+                '</conditionalFormatting>' +
+                '<conditionalFormatting>' +
+                '<cfRule type="cellIs" operator="greaterThan" priority="4"><formula>0</formula></cfRule>' +
+                '</conditionalFormatting>' +
+                '</worksheet>';
+
+            var t = new XlsxTemplate(createMinimalWorkbook(sheetXml, ["${table:items.name}"]));
+            t.substitute(1, { items: [{ name: "alpha" }, { name: "beta" }, { name: "gamma" }] });
+
+            var cfs = etree.parse(t.archive.file("xl/worksheets/sheet1.xml").asText()).getroot().findall("conditionalFormatting");
+            expect(cfs[0].attrib.sqref).toEqual("A1:B3 A1:B5 A4 A5 A4:B12 A5:B12 A12:B12 C12");
+            expect(cfs[1].attrib.sqref).toEqual("$D$12:$E$13 $F$4:$G$12 H:I 12:13 4:12");
+            expect(cfs[2].attrib.sqref).toEqual("   ");
+            expect(cfs[3].attrib.sqref).toBeUndefined();
+        });
+
+        it("shifts conditionalFormatting sqref cumulatively across multiple table insertions", function() {
+            var sheetXml =
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<dimension ref="A1:B12"/>' +
+                '<sheetData>' +
+                '<row r="1"><c r="A1"><v>1</v></c></row>' +
+                '<row r="5"><c r="A5" t="s"><v>0</v></c></row>' +
+                '<row r="8"><c r="A8" t="s"><v>1</v></c></row>' +
+                '<row r="12"><c r="A12"><v>99</v></c></row>' +
+                '</sheetData>' +
+                '<conditionalFormatting sqref="A1:B4 A6:B7 A6:B12 A4:B12 A12:B12">' +
+                '<cfRule type="cellIs" operator="greaterThan" priority="1"><formula>0</formula></cfRule>' +
+                '</conditionalFormatting>' +
+                '</worksheet>';
+
+            var t = new XlsxTemplate(createMinimalWorkbook(sheetXml, ["${table:first.name}", "${table:second.name}"]));
+            t.substitute(1, {
+                first: [{ name: "a" }, { name: "b" }, { name: "c" }],
+                second: [{ name: "x" }, { name: "y" }]
+            });
+
+            var sheet1 = etree.parse(t.archive.file("xl/worksheets/sheet1.xml").asText()).getroot();
+            expect(sheet1.find("conditionalFormatting").attrib.sqref).toEqual("A1:B4 A8:B9 A8:B15 A4:B15 A15:B15");
+        });
+    });
 });
