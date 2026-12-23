@@ -1712,6 +1712,22 @@ describe("CRUD operations", function() {
             expect(substituteWithNames([{ref: "$B$9", localSheetId: 1}])).toEqual(["$B$9"]);
         });
 
+        it("moves each area of a name according to its own sheet", function() {
+            expect(substituteWithNames([
+                {ref: "Plan!$B$9,Other!$B$9"},
+                {ref: "Other!$B$9:$C$12,Plan!$B$9:$C$12,Plan!$E$9"},
+                {ref: "'A, ''B'''!$B$9,Plan!$B$9"},
+                {ref: "SUM(Other!$B$9,Other!$E$9)"},
+                {ref: "Plan!$B$9, Plan!$E$9"}
+            ])).toEqual([
+                "Plan!$B$11,Other!$B$9",
+                "Other!$B$9:$C$12,Plan!$B$11:$C$14,Plan!$E$11",
+                "'A, ''B'''!$B$9,Plan!$B$11",
+                "SUM(Other!$B$9,Other!$E$9)",
+                "Plan!$B$11, Plan!$E$11"
+            ]);
+        });
+
         it("moves names that point at the substituted sheet", function() {
             expect(substituteWithNames([
                 {ref: "Plan!$B$9"},

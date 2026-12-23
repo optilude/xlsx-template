@@ -1703,19 +1703,26 @@ class Workbook {
         var plainRef = /^\s*(?:'((?:[^']|'')*)'|([^'!()+*/=&<>^-]+))![$A-Z0-9:#!]+$/i,
             scope = this.sheets[name.attrib.localSheetId],
             current = this.sheet.name.toLowerCase(),
-            ref = name.text.match(plainRef),
-            text = name.text.toLowerCase().replace(/''/g, "'"),
-            onSheet = !scope || scope.name.toLowerCase() === current;
-        if (ref) {
-            // A sheet name in front of the reference wins over the sheet the name is scoped to
-            onSheet = (ref[2] || ref[1].replace(/''/g, "'")).toLowerCase() === current;
-        } else if (text.indexOf("!") !== -1) {
-            // A formula: leave it alone if none of its references is to this sheet
-            onSheet = text.indexOf(current + "!") !== -1 || text.indexOf(current + "'!") !== -1;
+            // Commas outside quotes separate the areas of a name
+            areas = name.text.match(/(?:'(?:[^']|'')*'|[^,'])+/g);
+        // Formulas have commas too: split only a list of plain references
+        if (!areas || !areas.every(function (area) { return plainRef.test(area); })) {
+            areas = [name.text];
         }
-        if (onSheet) {
-            name.text = shift(name.text);
-        }
+
+        name.text = areas.map(function (area) {
+            var ref = area.match(plainRef),
+                text = area.toLowerCase().replace(/''/g, "'"),
+                onSheet = !scope || scope.name.toLowerCase() === current;
+            if (ref) {
+                // A sheet name in front of the reference wins over the sheet the name is scoped to
+                onSheet = (ref[2] || ref[1].replace(/''/g, "'")).toLowerCase() === current;
+            } else if (text.indexOf("!") !== -1) {
+                // A formula: leave it alone if none of its references is to this sheet
+                onSheet = text.indexOf(current + "!") !== -1 || text.indexOf(current + "'!") !== -1;
+            }
+            return onSheet ? shift(area) : area;
+        }).join(",");
     }
     // Look for any merged cell or named range definitions to the right of
     // `currentCell` and push right by `numCols`.
