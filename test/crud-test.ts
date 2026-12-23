@@ -713,6 +713,49 @@ describe("CRUD operations", function() {
           });
         });
 
+        it("keeps dollar signs in values substituted into hyperlinks", function(done) {
+          fs.readFile(path.join(__dirname, "templates", "test-hyperlinks.xlsx"), function(err, data) {
+            expect(err).toBeNull();
+
+            var t = new XlsxTemplate(data);
+
+            t.substitute(1, {
+              email: "a$$b@bob.com",
+              subject: "$& off",
+              url: "http://www.google.com/?q=$$",
+              domain: "google"
+            });
+
+            var rels = etree.parse(t.archive.file("xl/worksheets/_rels/sheet1.xml.rels").asText()).getroot();
+            expect(rels.find("./Relationship[@Id='rId2']").attrib.Target).toEqual("http://www.google.com/?q=$$");
+            expect(rels.find("./Relationship[@Id='rId1']").attrib.Target).toEqual("mailto:a$$b@bob.com?subject=Hello%20$&%20off");
+
+            done();
+          });
+        });
+
+        it("keeps dollar signs in values substituted into table headers", function(done) {
+          fs.readFile(path.join(__dirname, "templates", "test-named-tables.xlsx"), function(err, data) {
+            expect(err).toBeNull();
+
+            var t = new XlsxTemplate(data);
+
+            t.substitute(1, {
+              days: "Days ($$)"
+            });
+
+            var names = Object.keys(t.archive.files)
+              .filter(function(file) { return /^xl\/tables\/.*\.xml$/.test(file); })
+              .map(function(file) { return etree.parse(t.archive.file(file).asText()).getroot(); })
+              .reduce(function(all: string[], table: any) {
+                return all.concat(table.findall("./tableColumns/tableColumn").map(function(col: any) { return col.attrib.name; }));
+              }, []);
+            expect(names).toContain("Days ($$)");
+
+            done();
+          });
+        });
+
         it("moved hyperlinks in sheet", function(done) {
           fs.readFile(path.join(__dirname, "templates", "test-moved-hyperlinks.xlsx"), function(err, data) {
             expect(err).toBeNull();

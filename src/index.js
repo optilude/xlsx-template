@@ -846,7 +846,7 @@ class Workbook {
                     if (substitution === undefined) {
                         return;
                     }
-                    target = target.replace(placeholder.placeholder, self.stringify(substitution));
+                    target = target.replace(placeholder.placeholder, () => self.stringify(substitution));
 
                     relationship.attrib.Target = encodeURI(target);
                 }
@@ -889,7 +889,7 @@ class Workbook {
                         });
                         // Normal placeholder
                     } else {
-                        name = name.replace(placeholder.placeholder, self.stringify(substitution));
+                        name = name.replace(placeholder.placeholder, () => self.stringify(substitution));
                         col.attrib.name = name;
                     }
                 });
