@@ -1740,9 +1740,7 @@ class Workbook {
         });
 
         // Named cells/ranges
-        workbook.findall("definedNames/definedName").forEach(function (name) {
-            var ref = name.text;
-
+        var shiftRef = function (ref) {
             if (self.isRange(ref)) {
                 var namedRange = self.splitRange(ref), namedStart = self.splitRef(namedRange.start), namedStartCol = self.charToNum(namedStart.col), namedEnd = self.splitRef(namedRange.end), namedEndCol = self.charToNum(namedEnd.col);
 
@@ -1750,7 +1748,7 @@ class Workbook {
                     namedStart.col = self.numToChar(namedStartCol + numCols);
                     namedEnd.col = self.numToChar(namedEndCol + numCols);
 
-                    name.text = self.joinRange({
+                    ref = self.joinRange({
                         start: self.joinRef(namedStart),
                         end: self.joinRef(namedEnd),
                     });
@@ -1761,10 +1759,14 @@ class Workbook {
                 if (namedRef.row === currentRow && currentCol < namedCol) {
                     namedRef.col = self.numToChar(namedCol + numCols);
 
-                    name.text = self.joinRef(namedRef);
+                    ref = self.joinRef(namedRef);
                 }
             }
 
+            return ref;
+        };
+        workbook.findall("definedNames/definedName").forEach(function (name) {
+            self.shiftDefinedName(name, sheet, shiftRef);
         });
 
         // Update hyperlinks refs

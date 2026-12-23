@@ -1735,6 +1735,25 @@ describe("CRUD operations", function() {
         });
     });
 
+    describe("Defined names when array columns are inserted", function() {
+        it("moves only the names that point at the substituted sheet", function() {
+            var t = new XlsxTemplate(fs.readFileSync(path.join(__dirname, "templates", "t1.xlsx")));
+            var definedNames = etree.SubElement(t.workbook, "definedNames");
+            // ${dates} is in D6 and adds two columns
+            ["Plan!$F$6", "Plan!$F$6:$G$6", "Other!$F$6", "'My Sheet'!$F$6:$G$6"].forEach(function(ref, i) {
+                etree.SubElement(definedNames, "definedName", {name: "name" + i}).text = ref;
+            });
+
+            t.substitute("Plan", {dates: ["a", "b", "c"]});
+
+            var saved = new XlsxTemplate(t.generate({type: "nodebuffer"}));
+            expect(etree.parse(saved.archive.file("xl/workbook.xml").asText()).getroot()
+                .findall("definedNames/definedName")
+                .map(function(element: any) { return element.text; })
+            ).toEqual(["Plan!$H$6", "Plan!$H$6:$I$6", "Other!$F$6", "'My Sheet'!$F$6:$G$6"]);
+        });
+    });
+
     describe("Multiple sheets", function() {
         it("Each sheet should take each name", function (done) {
             fs.readFile(path.join(__dirname, "templates", "multple-sheets-arrays.xlsx"), function(err, data) {
