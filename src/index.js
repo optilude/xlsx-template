@@ -846,7 +846,7 @@ class Workbook {
                     if (substitution === undefined) {
                         return;
                     }
-                    target = target.replace(placeholder.placeholder, self.stringify(substitution));
+                    target = target.replace(placeholder.placeholder, () => self.stringify(substitution));
 
                     relationship.attrib.Target = encodeURI(target);
                 }
@@ -889,7 +889,7 @@ class Workbook {
                         });
                         // Normal placeholder
                     } else {
-                        name = name.replace(placeholder.placeholder, self.stringify(substitution));
+                        name = name.replace(placeholder.placeholder, () => self.stringify(substitution));
                         col.attrib.name = name;
                     }
                 });
@@ -1113,7 +1113,8 @@ class Workbook {
         if (placeholder.full) {
             return self.insertCellValue(cell, substitution);
         } else {
-            var newString = string.replace(placeholder.placeholder, self.stringify(substitution));
+            // A function, so that "$" in the value is not read as a replacement pattern
+            var newString = string.replace(placeholder.placeholder, () => self.stringify(substitution));
             cell.attrib.t = "s";
             return self.insertCellValue(cell, newString);
         }
