@@ -1665,6 +1665,111 @@ describe("CRUD operations", function() {
         });
     });
 
+    describe("Defined names when table rows are inserted", function() {
+        // Add `names` to t1.xlsx, insert two table rows into its sheet "Plan" and
+        // return the names as saved
+        function substituteWithNames(names: Array<{ref: string, localSheetId?: number}>): string[] {
+            var t = new XlsxTemplate(fs.readFileSync(path.join(__dirname, "templates", "t1.xlsx")));
+            t.copySheet("Plan", "Other");
+            var definedNames = etree.SubElement(t.workbook, "definedNames");
+            names.forEach(function(name, i) {
+                var element = etree.SubElement(definedNames, "definedName", {name: "name" + i});
+                if (name.localSheetId !== undefined) {
+                    element.attrib.localSheetId = String(name.localSheetId);
+                }
+                element.text = name.ref;
+            });
+
+            t.substitute("Plan", {planData: [{name: "a"}, {name: "b"}, {name: "c"}]});
+
+            var saved = new XlsxTemplate(t.generate({type: "nodebuffer"}));
+            return etree.parse(saved.archive.file("xl/workbook.xml").asText()).getroot()
+                .findall("definedNames/definedName")
+                .map(function(element: any) { return element.text; });
+        }
+
+        it("moves names when pushDown is called without substituting", function() {
+            var t = new XlsxTemplate(fs.readFileSync(path.join(__dirname, "templates", "t1.xlsx")));
+            var definedNames = etree.SubElement(t.workbook, "definedNames");
+            var name = etree.SubElement(definedNames, "definedName", {name: "direct"});
+            name.text = "Plan!$B$9";
+
+            t.pushDown(t.workbook, t.loadSheet("Plan").root, [], 7, 2);
+
+            expect(name.text).toEqual("Plan!$B$11");
+        });
+
+        it("leaves names that point at other sheets", function() {
+            var refs = [
+                "Other!$B$9",
+                "Other!$B$9:$C$12",
+                "'My Sheet'!$B$9",
+                "'Plan''s'!$B$9:$C$12",
+                "Other!$B$9*2",
+                "OFFSET(Other!$B$9,0,0,5,1)"
+            ];
+            expect(substituteWithNames(refs.map(function(ref) { return {ref: ref}; }))).toEqual(refs);
+            expect(substituteWithNames([{ref: "$B$9", localSheetId: 1}])).toEqual(["$B$9"]);
+        });
+
+        it("moves each area of a name according to its own sheet", function() {
+            expect(substituteWithNames([
+                {ref: "Plan!$B$9,Other!$B$9"},
+                {ref: "Other!$B$9:$C$12,Plan!$B$9:$C$12,Plan!$E$9"},
+                {ref: "'A, ''B'''!$B$9,Plan!$B$9"},
+                {ref: "SUM(Other!$B$9,Other!$E$9)"},
+                {ref: "Plan!$B$9, Plan!$E$9"}
+            ])).toEqual([
+                "Plan!$B$11,Other!$B$9",
+                "Other!$B$9:$C$12,Plan!$B$11:$C$14,Plan!$E$11",
+                "'A, ''B'''!$B$9,Plan!$B$11",
+                "SUM(Other!$B$9,Other!$E$9)",
+                "Plan!$B$11, Plan!$E$11"
+            ]);
+        });
+
+        it("moves names that point at the substituted sheet", function() {
+            expect(substituteWithNames([
+                {ref: "Plan!$B$9"},
+                {ref: "'Plan'!$B$9:$C$12"},
+                {ref: "plan!$B$9"},
+                {ref: "$B$9"},
+                {ref: "$B$9", localSheetId: 0},
+                {ref: "Plan!$B$9", localSheetId: 1},
+                {ref: "1+Plan!$B$9"},
+                {ref: " Plan!$B$9"}
+            ])).toEqual([
+                "Plan!$B$11",
+                "'Plan'!$B$11:$C$14",
+                "plan!$B$11",
+                "$B$11",
+                "$B$11",
+                "Plan!$B$11",
+                "1+Plan!$B$11",
+                " Plan!$B$11"
+            ]);
+        });
+    });
+
+    describe("Defined names when array columns are inserted", function() {
+        it("moves only the names that point at the substituted sheet", function() {
+            var t = new XlsxTemplate(fs.readFileSync(path.join(__dirname, "templates", "t1.xlsx")));
+            var definedNames = etree.SubElement(t.workbook, "definedNames");
+            // ${dates} is in D6 and adds two columns
+            ["Plan!$F$6", "Plan!$F$6:$G$6", "Other!$F$6", "'My Sheet'!$F$6:$G$6"].forEach(function(ref, i) {
+                etree.SubElement(definedNames, "definedName", {name: "name" + i}).text = ref;
+            });
+
+            t.substitute("Plan", {dates: ["a", "b", "c"]});
+
+            var saved = new XlsxTemplate(t.generate({type: "nodebuffer"}));
+            expect(etree.parse(saved.archive.file("xl/workbook.xml").asText()).getroot()
+                .findall("definedNames/definedName")
+                .map(function(element: any) { return element.text; })
+            ).toEqual(["Plan!$H$6", "Plan!$H$6:$I$6", "Other!$F$6", "'My Sheet'!$F$6:$G$6"]);
+        });
+    });
+
     describe("Multiple sheets", function() {
         it("Each sheet should take each name", function (done) {
             fs.readFile(path.join(__dirname, "templates", "multple-sheets-arrays.xlsx"), function(err, data) {
