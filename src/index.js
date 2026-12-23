@@ -1113,7 +1113,8 @@ class Workbook {
         if (placeholder.full) {
             return self.insertCellValue(cell, substitution);
         } else {
-            var newString = string.replace(placeholder.placeholder, self.stringify(substitution));
+            // A function, so that "$" in the value is not read as a replacement pattern
+            var newString = string.replace(placeholder.placeholder, () => self.stringify(substitution));
             cell.attrib.t = "s";
             return self.insertCellValue(cell, newString);
         }
