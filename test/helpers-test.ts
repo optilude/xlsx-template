@@ -454,6 +454,30 @@ describe("Helpers", function() {
 
     describe('substituteScalar', function() {
 
+        it("keeps dollar signs in a value substituted into part of a string", function() {
+            var t = new XlsxTemplate(),
+                string = "Price: ${price}",
+                placeholder = {
+                    full: false,
+                    key: undefined,
+                    name: "price",
+                    placeholder: "${price}",
+                    type: "normal"
+                },
+                val = {
+                    text: "0"
+                },
+                col = {
+                    attrib: {t: "s"},
+                    find: function() {
+                        return val;
+                    }
+                };
+
+            t.addSharedString(string);
+            expect(t.substituteScalar(col, string, placeholder, "$$5 $& $' $`")).toEqual("Price: $$5 $& $' $`");
+        });
+
         it("can substitute simple string values", function() {
             var t = new XlsxTemplate(),
                 string = "${foo}",
