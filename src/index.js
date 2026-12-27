@@ -1693,6 +1693,38 @@ class Workbook {
     joinRange(range) {
         return range.start + ":" + range.end;
     }
+    // Apply `shift` to a defined name if it refers to the sheet being substituted
+    shiftDefinedName(name, sheet, shift) {
+        // Called from outside substitute(): the sheet's name is not known
+        if (!this.sheet || this.sheet.root !== sheet) {
+            name.text = shift(name.text);
+            return;
+        }
+        // A plain reference, with the sheet name captured
+        var plainRef = /^\s*(?:'((?:[^']|'')*)'|([^'!()+*/=&<>^-]+))![$A-Z0-9:#!]+$/i,
+            scope = this.sheets[name.attrib.localSheetId],
+            current = this.sheet.name.toLowerCase(),
+            // Commas outside quotes separate the areas of a name
+            areas = name.text.match(/(?:'(?:[^']|'')*'|[^,'])+/g);
+        // Formulas have commas too: split only a list of plain references
+        if (!areas || !areas.every(function (area) { return plainRef.test(area); })) {
+            areas = [name.text];
+        }
+
+        name.text = areas.map(function (area) {
+            var ref = area.match(plainRef),
+                text = area.toLowerCase().replace(/''/g, "'"),
+                onSheet = !scope || scope.name.toLowerCase() === current;
+            if (ref) {
+                // A sheet name in front of the reference wins over the sheet the name is scoped to
+                onSheet = (ref[2] || ref[1].replace(/''/g, "'")).toLowerCase() === current;
+            } else if (text.indexOf("!") !== -1) {
+                // A formula: leave it alone if none of its references is to this sheet
+                onSheet = text.indexOf(current + "!") !== -1 || text.indexOf(current + "'!") !== -1;
+            }
+            return onSheet ? shift(area) : area;
+        }).join(",");
+    }
     // Look for any merged cell or named range definitions to the right of
     // `currentCell` and push right by `numCols`.
     pushRight(workbook, sheet, currentCell, numCols) {
@@ -1716,9 +1748,7 @@ class Workbook {
         });
 
         // Named cells/ranges
-        workbook.findall("definedNames/definedName").forEach(function (name) {
-            var ref = name.text;
-
+        var shiftRef = function (ref) {
             if (self.isRange(ref)) {
                 var namedRange = self.splitRange(ref), namedStart = self.splitRef(namedRange.start), namedStartCol = self.charToNum(namedStart.col), namedEnd = self.splitRef(namedRange.end), namedEndCol = self.charToNum(namedEnd.col);
 
@@ -1726,7 +1756,7 @@ class Workbook {
                     namedStart.col = self.numToChar(namedStartCol + numCols);
                     namedEnd.col = self.numToChar(namedEndCol + numCols);
 
-                    name.text = self.joinRange({
+                    ref = self.joinRange({
                         start: self.joinRef(namedStart),
                         end: self.joinRef(namedEnd),
                     });
@@ -1737,10 +1767,14 @@ class Workbook {
                 if (namedRef.row === currentRow && currentCol < namedCol) {
                     namedRef.col = self.numToChar(namedCol + numCols);
 
-                    name.text = self.joinRef(namedRef);
+                    ref = self.joinRef(namedRef);
                 }
             }
 
+            return ref;
+        };
+        workbook.findall("definedNames/definedName").forEach(function (name) {
+            self.shiftDefinedName(name, sheet, shiftRef);
         });
 
         // Update hyperlinks refs
@@ -1815,8 +1849,7 @@ class Workbook {
         });
 
         // Named cells/ranges
-        workbook.findall("definedNames/definedName").forEach(function (name) {
-            var ref = name.text;
+        var shiftRef = function (ref) {
             if (self.isRange(ref)) {
                 var namedRange = self.splitRange(ref), //TODO : I think is there a bug, the ref is equal to [sheetName]![startRange]:[endRange]
                     namedStart = self.splitRef(namedRange.start), // here, namedRange.start is [sheetName]![startRange] ?
@@ -1826,7 +1859,7 @@ class Workbook {
                         namedStart.row += numRows;
                         namedEnd.row += numRows;
 
-                        name.text = self.joinRange({
+                        ref = self.joinRange({
                             start: self.joinRef(namedStart),
                             end: self.joinRef(namedEnd),
                         });
@@ -1834,10 +1867,10 @@ class Workbook {
                     }
                 }
                 if (self.option && self.option.pushDownPageBreakOnTableSubstitution) {
-                    if (self.sheet.name == name.text.split("!")[0].replace(/'/gi, "") && namedEnd) {
+                    if (self.sheet.name == ref.split("!")[0].replace(/'/gi, "") && namedEnd) {
                         if (namedEnd.row > currentRow) {
                             namedEnd.row += numRows;
-                            name.text = self.joinRange({
+                            ref = self.joinRange({
                                 start: self.joinRef(namedStart),
                                 end: self.joinRef(namedEnd),
                             });
@@ -1849,10 +1882,14 @@ class Workbook {
 
                 if (namedRef.row > currentRow) {
                     namedRef.row += numRows;
-                    name.text = self.joinRef(namedRef);
+                    ref = self.joinRef(namedRef);
                 }
             }
 
+            return ref;
+        };
+        workbook.findall("definedNames/definedName").forEach(function (name) {
+            self.shiftDefinedName(name, sheet, shiftRef);
         });
 
         // Update hyperlinks refs
