@@ -17,6 +17,11 @@ declare namespace XlsxTemplate {
         root: etree.Element;
     }
 
+    interface SheetRelationships {
+        filename: string;
+        root: etree.Element;
+    }
+
     interface OutputByType {
         base64: string;
         uint8array: Uint8Array;
@@ -84,7 +89,7 @@ declare class XlsxTemplate
     protected _rebuild() : void;
     protected loadSheets(prefix : any, workbook : etree.ElementTree, workbookRels : any) : any[];
     protected loadSheet(sheet : any) : { filename : any, name : any, id : any, root : any }; // this could definitely return a "Sheet" interface/class
-    protected loadSheetRels(sheetFilename : string) : { rels : any};
+    protected loadSheetRels(sheetFilename : string) : XlsxTemplate.SheetRelationships;
     protected loadDrawing(sheet : any, sheetFilename : string, rels : any) : { drawing : any};
     protected writeDrawing(drawing : any);
     protected initRichData() : void;
@@ -93,7 +98,7 @@ declare class XlsxTemplate
     protected moveAllImages(drawing : any, fromRow : number, nbRow : number);
     protected loadTables(sheet : any, sheetFilename : any) : any;
     protected writeTables(tables : any) : void;
-    protected substituteHyperlinks(sheetFilename : any, substitutions : any) : void;
+    protected substituteHyperlinks(rels : XlsxTemplate.SheetRelationships | null, substitutions : any) : void;
     protected substituteTableColumnHeaders(tables : any, substitutions : any) : void;
     protected insertCellValue(cell : any, substitution : any) : string;
     protected substituteArray(cells : any[], cell : any, substitution : any);

@@ -14,6 +14,15 @@ const namedTable: XlsxTemplate.NamedTable = {
   root: {} as any,
 };
 
+class HyperlinkTemplate extends XlsxTemplate {
+  replaceLinks(sheetFilename: string) {
+    const rels: XlsxTemplate.SheetRelationships = this.loadSheetRels(sheetFilename);
+    this.substituteHyperlinks(rels, {});
+    // @ts-expect-error Hyperlink substitution requires the loaded relationships.
+    this.substituteHyperlinks(sheetFilename, {});
+  }
+}
+
 const outputByType: XlsxTemplate.OutputByType = {
   base64: "base64string",
   uint8array: new Uint8Array(),

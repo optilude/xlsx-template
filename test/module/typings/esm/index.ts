@@ -3,6 +3,7 @@ import XlsxTemplate, {
   GenerateType,
   TemplatePlaceholder,
   NamedTable,
+  SheetRelationships,
   OutputByType,
   RangeSplit,
   ReferenceAddress,
@@ -37,6 +38,11 @@ const namedTable1: XlsxTemplate.NamedTable = {
 };
 const namedTable2: NamedTable = {
   filename: "table1.xml",
+  root: {} as any,
+};
+
+const sheetRelationships: SheetRelationships = {
+  filename: "sheet1.xml.rels",
   root: {} as any,
 };
 
