@@ -869,7 +869,7 @@ class Workbook {
                 var name = col.attrib.name;
 
                 self.extractPlaceholders(name).forEach(function (placeholder) {
-                    var substitution = substitutions[placeholder.name];
+                    var substitution = _get(substitutions, placeholder.name);
                     if (substitution === undefined) {
                         return;
                     }
@@ -889,6 +889,9 @@ class Workbook {
                         });
                         // Normal placeholder
                     } else {
+                        if (placeholder.key) {
+                            substitution = _get(substitution, placeholder.key);
+                        }
                         name = name.replace(placeholder.placeholder, () => self.stringify(substitution));
                         col.attrib.name = name;
                     }

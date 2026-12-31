@@ -734,6 +734,27 @@ describe("CRUD operations", function() {
           });
         });
 
+        it("resolves nested values in table headers just as in worksheet cells", function() {
+          var data = fs.readFileSync(path.join(__dirname, "templates", "test-named-tables.xlsx"));
+          var tablePath = "xl/tables/table2.xml";
+          var column = { name: "Hours", unit: "$$" };
+
+          ["${column.name}", "${columns[0].name} (${column.unit})"].forEach(function(header, i) {
+            var t = new XlsxTemplate(data);
+            t.replaceString("${days}", header);
+            t.archive.file(tablePath, t.archive.file(tablePath).asText().replace("${days}", header));
+            t.substitute(1, { column: column, columns: [column] });
+
+            var result = new XlsxTemplate(t.generate());
+            var strings = etree.parse(result.archive.file("xl/sharedStrings.xml").asText()).getroot();
+            var sheet = etree.parse(result.archive.file("xl/worksheets/sheet1.xml").asText()).getroot();
+            var table = etree.parse(result.archive.file(tablePath).asText()).getroot();
+            var label = getSharedString(strings, sheet, "C7");
+            expect(label).toBe(i === 0 ? "Hours" : "Hours ($$)");
+            expect(table.find("./tableColumns/tableColumn[@id='2']").attrib.name).toBe(label);
+          });
+        });
+
         it("keeps dollar signs in values substituted into table headers", function(done) {
           fs.readFile(path.join(__dirname, "templates", "test-named-tables.xlsx"), function(err, data) {
             expect(err).toBeNull();
