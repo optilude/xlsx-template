@@ -1161,6 +1161,8 @@ class Workbook {
                 return self.isWithin(cell.attrib.r, range.start, range.end);
             });
 
+            var templateCell = self.cloneElement(cell);
+
             substitution.forEach(function (element, idx) {
                 var newRow, newCell, newCellsInsertedOnNewRow = 0, newCells = [], value = _get(element, key, '');
 
@@ -1187,7 +1189,7 @@ class Workbook {
                     }
 
                     // Create a new cell
-                    newCell = self.cloneElement(cell);
+                    newCell = self.cloneElement(templateCell);
                     newCell.attrib.r = self.joinRef({
                         row: newRow.attrib.r,
                         col: self.splitRef(newCell.attrib.r).col
