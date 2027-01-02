@@ -631,6 +631,26 @@ describe("CRUD operations", function() {
 
         });
 
+        it("does not copy a formula from the first table row into later rows", function() {
+            var data = fs.readFileSync(path.join(__dirname, "templates", "test-tables.xlsx"));
+            var t = new XlsxTemplate(data);
+            t.substitute("Tables", {
+                scores: [{score: '=VALUE("2.23")'}, {score: ""}, {score: 9.5}]
+            });
+
+            var sharedStrings = etree.parse(t.archive.file("xl/sharedStrings.xml").asText()).getroot(),
+                sheet1        = etree.parse(t.archive.file("xl/worksheets/sheet1.xml").asText()).getroot();
+            var first = sheet1.find("./sheetData/row[@r='7']/c[@r='F7']");
+            var blank = sheet1.find("./sheetData/row[@r='8']/c[@r='F8']");
+
+            expect(first.find("f").text).toEqual('VALUE("2.23")');
+            expect(blank.find("f")).toBeNull();
+            expect(blank.attrib.s).toEqual(first.attrib.s);
+            expect(blank.attrib.t).toEqual("s");
+            expect(getSharedString(sharedStrings, sheet1, "F8")).toEqual("");
+            expect(sheet1.find("./sheetData/row[@r='9']/c[@r='F9']/v").text).toEqual("9.5");
+        });
+
         it("moves rows down when filling tables with merged line cell", function(done) {
 
             fs.readFile(path.join(__dirname, "templates", "test-tables-merged-line.xlsx"), function(err, data) {
